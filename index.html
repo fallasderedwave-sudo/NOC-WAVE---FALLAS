@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>(function(){var V='25';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
+<script>(function(){var V='26';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -367,7 +367,7 @@ summary{font-size:12.5px;font-weight:600;color:var(--text-secondary);cursor:poin
     <div class="hint" id="sBase"></div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
-      <div><label>FECHA DEL REGISTRO</label><input type="date" id="sFecha"></div>
+      <div><label>FECHA DEL REGISTRO</label><input type="date" id="sFecha" onchange="recalcularTiempoSheet()"></div>
       <div><label>HORA DEL REGISTRO</label><input type="time" id="sHora" onchange="recalcularTiempoSheet()"></div>
     </div>
 
@@ -702,17 +702,24 @@ function abrirSheet(corr){
   $('sheet').classList.add('show');
 }
 function cerrarSheet(){$('sheet').classList.remove('show')}
+function inicioDe(corr){
+  return rows.filter(r=>(r.id.split('-')[2]||r.id)===corr&&r.tipoRegistro==='INICIO')
+             .sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp))[0]||null;
+}
 function recalcularTiempoSheet(){
   const base=consolidados().find(x=>x.corr===editCorr);
   if(!base){$('sTiempo').value='';return;}
-  const fechaBase=base.fecha||new Date().toISOString().slice(0,10);
-  const horaBase=base.hora||'00:00';
   const fechaFin=$('sFecha').value||new Date().toISOString().slice(0,10);
   const horaFin=$('sHora').value||'00:00';
-  const ini=new Date(fechaBase+'T'+horaBase+':00');
   const fin=new Date(fechaFin+'T'+horaFin+':00');
+  const iniRow=inicioDe(editCorr);
+  let ini=iniRow&&iniRow.timestamp?new Date(iniRow.timestamp):null;
+  if(!ini||isNaN(ini.getTime())){
+    ini=new Date((base.fecha||new Date().toISOString().slice(0,10))+'T'+(base.hora||'00:00')+':00');
+  }
   if(isNaN(ini.getTime())||isNaN(fin.getTime())){$('sTiempo').value='—';return;}
   let mm=Math.floor((fin-ini)/60000);
+  if(mm<0)mm+=1440;
   if(mm<0)mm=0;
   $('sTiempo').value=(Math.floor(mm/60)?Math.floor(mm/60)+' h ':'')+(mm%60)+' min';
 }
