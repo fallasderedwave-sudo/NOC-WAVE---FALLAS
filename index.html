@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>(function(){var V='22';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
+<script>(function(){var V='24';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -409,7 +409,9 @@ summary{font-size:12.5px;font-weight:600;color:var(--text-secondary);cursor:poin
 <script>
 /* ===== CONFIG ===== */
 const KEY='nocMovil';
-const DEFAULT_FEED='https://script.google.com/macros/s/AKfycbyUulDBm4d1WUCT-9bRAUyKmd6Q-l6NNNVPepq144OIgocPtafkA-UmJVaf_19WgPwPXw/exec';
+const DEFAULT_FEED='https://script.google.com/macros/s/AKfycbz06yjnfpLtGhEMcLkro_d_H9fazwl5RlI_KQnKXFCws6hOcDlr-ZHgwsq8SIYycxxrRQ/exec';
+const LEGACY_FEED='https://script.google.com/macros/s/AKfycbxVUCnvDyhH9N2Q3HOmCymvOuE1Z-Q84-dielK5p9DPwbYeLhHm0CutAN4Ixaea8bm4/exec';
+function feeds(){return Array.from(new Set([localStorage.getItem(KEY+'_feed'),DEFAULT_FEED,LEGACY_FEED].filter(Boolean)))}
 const $=id=>document.getElementById(id);
 let FEED=localStorage.getItem(KEY+'_feed')||DEFAULT_FEED;
 let atomic=localStorage.getItem(KEY+'_atomic')||'';
@@ -424,13 +426,18 @@ let rows=JSON.parse(localStorage.getItem(KEY+'_rows')||'[]'),
 
 rows.forEach(r=>vistos.add(key(r)));
 function key(r){return r.id+'|'+r.timestamp}
-function norm(r){return{id:r.id||'',estado:r.estado||'',analista:r.analista||'',fecha:r.fecha||'',hora:r.hora||'',horaAccion:r.horaAccion||'',tipoFalla:r.tipoFalla||'',olt:r.olt||'',tarjeta:r.tarjeta||'',pon:r.pon||'',cajaNap:r.cajaNap||'',coordenadasNap:r.coordenadasNap||'',ticket:r.ticket||'',usuarios:r.usuarios||'',tiempoAfectacion:r.tiempoAfectacion||'',observacion:r.observacion||'',acciones:r.acciones||'',timestamp:r.timestamp||'',tipoRegistro:r.tipoRegistro||r.estado||'',origen:r.origen||''}}
+function fechaLimpia(v){return (typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v))?v.slice(0,10):v}
+function horaLimpia(v){return (typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v))?v.slice(11,16):v}
+function norm(r){return{id:r.id||'',estado:r.estado||'',analista:r.analista||'',fecha:fechaLimpia(r.fecha),hora:horaLimpia(r.hora),horaAccion:horaLimpia(r.horaAccion),tipoFalla:r.tipoFalla||'',olt:r.olt||'',tarjeta:r.tarjeta||'',pon:r.pon||'',cajaNap:r.cajaNap||'',coordenadasNap:r.coordenadasNap||'',ticket:r.ticket||'',usuarios:r.usuarios||'',tiempoAfectacion:r.tiempoAfectacion||'',observacion:r.observacion||'',acciones:r.acciones||'',timestamp:r.timestamp||'',tipoRegistro:r.tipoRegistro||r.estado||'',origen:r.origen||''}}
 
 async function sync(manual){
+  for(const url of feeds()){
   try{
-    const res=await fetch(FEED+'?t='+Date.now(),{cache:'no-store'});
+    const res=await fetch(url+'?t='+Date.now(),{cache:'no-store'});
     if(!res.ok)throw 0;
-    const arr=await res.json();if(!Array.isArray(arr))throw 0;
+    const crudo=await res.json();if(!Array.isArray(crudo))throw 0;
+    const arr=crudo.filter(r=>r&&r.id&&r.id!=='id');if(!arr.length)throw 0;
+    if(url!==FEED)FEED=url;
     const frescos=arr.map(norm),mapa=new Map();
     rows.forEach(r=>mapa.set(key(r),r));frescos.forEach(r=>mapa.set(key(r),r));
     rows=Array.from(mapa.values());
@@ -438,8 +445,8 @@ async function sync(manual){
     rows.forEach(r=>{const k=key(r);if(!vistos.has(k)){vistos.add(k);if(!primera&&!propios.has(k))nuevas.push(r)}});
     primera=false;
     $('live').className='live-pill';$('liveTxt').textContent='EN VIVO';
-    $('sub').textContent='Actualizado '+new Date().toLocaleTimeString('es-VE')+' · '+rows.length+' registros';
-    $('lastConn').textContent=new Date().toLocaleTimeString('es-VE');
+    const horaConexion=new Date().toLocaleTimeString('es-VE');
+    $('sub').textContent='Actualizado '+horaConexion+' · '+rows.length+' registros · última conexión '+horaConexion+' · '+(url===DEFAULT_FEED?'Drive nuevo':'Drive respaldo');
     if(nuevas.length){
       nuevas.forEach(r=>bandeja.unshift({id:r.id,texto:ticket(r),ts:Date.now()}));
       bandeja=bandeja.slice(0,12);localStorage.setItem(KEY+'_bandeja',JSON.stringify(bandeja));
@@ -450,7 +457,10 @@ async function sync(manual){
     }
     const sig=rows.length+'|'+(rows.length?rows[rows.length-1].timestamp:'');
     if(sig!==lastSig){lastSig=sig;render();llenarSelect();try{localStorage.setItem(KEY+'_rows',JSON.stringify(rows))}catch(e){}}
-  }catch(e){$('live').className='live-pill off';$('liveTxt').textContent='SIN CONEXIÓN';$('lastConn').textContent=new Date().toLocaleTimeString('es-VE');toast('⚠️ No se pudo conectar')}
+    return true;
+  }catch(e){}
+  }
+  $('live').className='live-pill off';$('liveTxt').textContent='SIN CONEXIÓN';if(manual)toast('⚠️ No se pudo conectar');return false;
 }
 function sincronizar(){sync(true)}
 
@@ -742,7 +752,13 @@ async function guardarCambio(){
   bandeja=bandeja.slice(0,12);localStorage.setItem(KEY+'_bandeja',JSON.stringify(bandeja));renderAuto();
   toast('✅ '+d.id+' sincronizado');sincronizar();
 }
-async function enviar(d){try{await fetch(FEED,{method:'POST',mode:'no-cors',body:new URLSearchParams(d)})}catch(e){}}
+async function enviar(d){
+  const body=new URLSearchParams(d);
+  for(const url of feeds()){
+    try{const r=await fetch(url,{method:'POST',body});if(r.ok)return true}catch(e){}
+  }
+  return false;
+}
 
 /* ===== EXPORTAR / IMPORTAR / REPORTES ===== */
 function descargar(nombre,contenido,tipo){
