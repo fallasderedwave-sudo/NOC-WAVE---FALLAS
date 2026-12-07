@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>(function(){var V='26';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
+<script>(function(){var V='27';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -198,6 +198,11 @@ summary{font-size:12.5px;font-weight:600;color:var(--text-secondary);cursor:poin
 .data-card{background:rgba(15,29,62,.7);border:1px solid var(--border-subtle);border-radius:14px;padding:22px; backdrop-filter: blur(10px);}
 .data-card h4{color:var(--cyan-wave);font-size:15px;margin-bottom:8px}
 .data-card p{font-size:12px;color:var(--text-secondary);line-height:1.5;margin-bottom:14px}
+.contadores{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:16px 0}
+.cont{background:rgba(11,22,48,.7);border:1px solid var(--border-subtle);border-radius:12px;padding:16px;text-align:center}
+.cont .v{font-size:32px;font-weight:700;color:var(--cyan-wave);line-height:1.1}
+.cont.fin .v{color:var(--status-finalizacion)}
+.cont .l{font-size:10px;font-weight:700;color:var(--text-secondary);letter-spacing:.6px;margin-top:8px;line-height:1.4}
 .file-drop{border:2px dashed rgba(0,229,255,.4);border-radius:10px;padding:24px;text-align:center;font-size:12px;color:var(--text-secondary);cursor:pointer;transition:all .2s;margin-bottom:10px;background: rgba(0,0,0,0.2);}
 .file-drop:hover,.file-drop.drag{background:rgba(0,229,255,.06);border-color:var(--cyan-wave);color:var(--text-primary)}
 .report-frame{width:100%;height:80vh;border:1px solid var(--border-subtle);border-radius:12px;background:#fff;margin-top:12px}
@@ -320,6 +325,10 @@ summary{font-size:12.5px;font-weight:600;color:var(--text-secondary);cursor:poin
   <!-- ===== NUEVA PÁGINA: DATOS / EXPORTAR / IMPORTAR ===== -->
   <div class="page" id="pDatos">
     <div class="section-banner">💾 GESTIÓN DE DATOS <span>Exportar, importar y generar reportes</span></div>
+    <div class="contadores">
+      <div class="cont"><div class="v" id="cntActivos">0</div><div class="l">TICKETS/EVENTOS (ACTIVOS)</div></div>
+      <div class="cont fin"><div class="v" id="cntFinalizados">0</div><div class="l">TICKETS/EVENTOS (FINALIZADOS)</div></div>
+    </div>
     <div class="data-grid">
 
       <div class="data-card">
@@ -458,7 +467,8 @@ async function sync(manual){
       toast('🆕 '+n.id+' · ticket generado');renderAuto();
     }
     const sig=rows.length+'|'+(rows.length?rows[rows.length-1].timestamp:'');
-    if(sig!==lastSig){lastSig=sig;render();llenarSelect();try{localStorage.setItem(KEY+'_rows',JSON.stringify(rows))}catch(e){}}
+    if(sig!==lastSig){lastSig=sig;llenarSelect();try{localStorage.setItem(KEY+'_rows',JSON.stringify(rows))}catch(e){}}
+    render();
     reenviarCola();actualizarPendientes();
     return true;
   }catch(e){}
@@ -492,7 +502,14 @@ function tarjeta(r){
     <div class="card-actions"><button class="btn-action btn-update" onclick="abrirSheet('${r.corr}')">✏️ Actualizar</button>${r.estado!=='FINALIZACION'?'<button class="btn-action btn-final" onclick="abrirFinalizar(\''+r.corr+'\')">✅ Finalizar</button>':''}<button class="btn-action btn-ticket" onclick="ticketDe('${r.corr}')">🎫 Ticket</button></div>
   </div>`;
 }
+function actualizarContadores(){
+  const lista=consolidados();
+  const a=$('cntActivos'),f=$('cntFinalizados');
+  if(a)a.textContent=lista.filter(r=>r.estado!=='FINALIZACION').length;
+  if(f)f.textContent=lista.filter(r=>r.estado==='FINALIZACION').length;
+}
 function render(){
+  actualizarContadores();
   const q=$('q').value.toLowerCase();
   const l=consolidados().filter(r=>(!filtro||r.estado===filtro)&&(!q||JSON.stringify(r).toLowerCase().includes(q)));
   const activos=l.filter(r=>r.estado!=='FINALIZACION').sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
@@ -1026,6 +1043,8 @@ renderAuto();render();llenarSelect();llenarFechaHora();cambiarEstado();actualiza
 sincronizar();
 setInterval(()=>sync(false),8000);
 window.addEventListener('online',()=>{toast('🌐 Conexión restablecida, sincronizando…');sincronizar()});
+window.addEventListener('focus',()=>sync(false));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync(false)});
 </script>
 </body>
 </html>
