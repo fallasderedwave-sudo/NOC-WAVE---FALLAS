@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>(function(){var V='24';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
+<script>(function(){var V='25';if(location.search.indexOf('v='+V)<0){location.replace(location.pathname+'?v='+V+location.hash)}})()</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -415,6 +415,8 @@ function feeds(){return Array.from(new Set([localStorage.getItem(KEY+'_feed'),DE
 const $=id=>document.getElementById(id);
 let FEED=localStorage.getItem(KEY+'_feed')||DEFAULT_FEED;
 let atomic=localStorage.getItem(KEY+'_atomic')||'';
+let cola=JSON.parse(localStorage.getItem(KEY+'_cola')||'[]'),reenviando=false;
+function guardarCola(){try{localStorage.setItem(KEY+'_cola',JSON.stringify(cola))}catch(e){}}
 const MAIL='fallasdered.wave@gmail.com';
 
 let rows=JSON.parse(localStorage.getItem(KEY+'_rows')||'[]'),
@@ -457,6 +459,7 @@ async function sync(manual){
     }
     const sig=rows.length+'|'+(rows.length?rows[rows.length-1].timestamp:'');
     if(sig!==lastSig){lastSig=sig;render();llenarSelect();try{localStorage.setItem(KEY+'_rows',JSON.stringify(rows))}catch(e){}}
+    reenviarCola();actualizarPendientes();
     return true;
   }catch(e){}
   }
@@ -755,9 +758,35 @@ async function guardarCambio(){
 async function enviar(d){
   const body=new URLSearchParams(d);
   for(const url of feeds()){
-    try{const r=await fetch(url,{method:'POST',body});if(r.ok)return true}catch(e){}
+    try{const r=await fetch(url,{method:'POST',body});if(r.ok){if(cola.length){actualizarPendientes()}return true}}catch(e){}
   }
+  cola.push({d:d,ts:Date.now()});guardarCola();actualizarPendientes();
+  toast('⏳ Sin conexión: evento guardado para enviar después');
   return false;
+}
+function actualizarPendientes(){
+  let el=$('pend');
+  if(!el){el=document.createElement('div');el.id='pend';const sf=document.querySelector('.sidebar-footer');if(sf&&sf.parentNode)sf.parentNode.insertBefore(el,sf)}
+  if(!el)return;
+  el.style.cssText='font-size:11px;color:#f59e0b;margin-bottom:8px;line-height:1.4';
+  el.style.display=cola.length?'block':'none';
+  el.textContent=cola.length?('⏳ '+cola.length+' evento(s) pendiente(s) por sincronizar'):'';
+}
+async function reenviarCola(){
+  if(reenviando||!cola.length)return;
+  reenviando=true;
+  const pend=cola.slice();
+  for(const item of pend){
+    let ok=false;
+    const body=new URLSearchParams(item.d);
+    for(const url of feeds()){
+      try{const r=await fetch(url,{method:'POST',body});if(r.ok){ok=true;break}}catch(e){}
+    }
+    if(!ok)break;
+    cola=cola.filter(x=>x!==item);guardarCola();actualizarPendientes();
+  }
+  reenviando=false;
+  actualizarPendientes();
 }
 
 /* ===== EXPORTAR / IMPORTAR / REPORTES ===== */
@@ -964,8 +993,8 @@ function exportarReporteHTML(){
 
 function limpiarLocal(){
   if(!confirm('¿Borrar todos los datos cacheados en este navegador? (NO afecta el Drive)'))return;
-  [KEY+'_rows',KEY+'_bandeja',KEY+'_col'].forEach(k=>localStorage.removeItem(k));
-  rows=[];vistos=new Set();bandeja=[];cerradosCol=new Set();
+  [KEY+'_rows',KEY+'_bandeja',KEY+'_col',KEY+'_cola'].forEach(k=>localStorage.removeItem(k));
+  rows=[];vistos=new Set();bandeja=[];cerradosCol=new Set();cola=[];actualizarPendientes();
   render();llenarSelect();renderAuto();
   toast('🧹 Caché local limpiada');
 }
@@ -986,9 +1015,10 @@ function limpiarLocal(){
 
 /* ===== INIT ===== */
 $('cfgFeed').value=FEED;$('cfgAtomic').value=atomic;
-renderAuto();render();llenarSelect();llenarFechaHora();cambiarEstado();
+renderAuto();render();llenarSelect();llenarFechaHora();cambiarEstado();actualizarPendientes();
 sincronizar();
 setInterval(()=>sync(false),8000);
+window.addEventListener('online',()=>{toast('🌐 Conexión restablecida, sincronizando…');sincronizar()});
 </script>
 </body>
 </html>
